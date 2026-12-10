@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ống Kính AI Nhận Diện Dược Liệu Bản Địa Yên Minh</title>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+<style>
+  :root {
+    --primary: #14532d;
+    --accent: #b45309;
+    --bg: #f8fafc;
+    --card: #ffffff;
+  }
+  * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  body {
+    margin: 0; padding: 0; background: var(--bg); color: #1e293b;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  header {
+    width: 100%; background: linear-gradient(135deg, #14532d, #166534);
+    color: white; text-align: center; padding: 16px 12px;
+    border-bottom: 4px solid #d97706;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  }
+  header .badge {
+    display: inline-block; background: #fef3c7; color: #92400e;
+    font-weight: 700; font-size: 12px; padding: 4px 12px;
+    border-radius: 999px; margin-bottom: 6px; text-transform: uppercase;
+  }
+  header h1 { margin: 4px 0; font-size: 20px; letter-spacing: 0.5px; }
+  header p { margin: 0; font-size: 13px; opacity: 0.9; }
+
+  .container {
+    width: 100%; max-width: 960px; padding: 16px;
+    display: grid; grid-template-columns: 1fr 1.2fr; gap: 16px;
+  }
+  @media (max-width: 768px) {
+    .container { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--card); border-radius: 14px; padding: 16px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.06); border: 1px solid #e2e8f0;
+  }
+  .camera-box {
+    display: flex; flex-direction: column; align-items: center;
+  }
+  #webcam-container {
+    width: 100%; max-width: 320px; aspect-ratio: 1/1;
+    background: #0f172a; border-radius: 12px; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    border: 3px solid #166534; position: relative;
+  }
+  #webcam-container canvas { width: 100% !important; height: 100% !important; object-fit: cover; }
+  .placeholder-text { color: #94a3b8; text-align: center; padding: 20px; font-size: 14px; }
+
+  .controls {
+    margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
+  }
+  button {
+    border: none; border-radius: 8px; padding: 10px 16px; font-size: 14px;
+    font-weight: 600; cursor: pointer; transition: 0.2s;
+  }
+  .btn-start { background: #15803d; color: white; }
+  .btn-start:hover { background: #166534; }
+  .btn-speak { background: #d97706; color: white; }
+  .btn-speak:hover { background: #b45309; }
+  .btn-mute { background: #e2e8f0; color: #334155; }
+
+  .prob-list { width: 100%; margin-top: 14px; }
+.prob-item { margin-bottom: 6px; font-size: 13px; }
+  .prob-header { display: flex; justify-content: space-between; margin-bottom: 2px; }
+  .bar-bg { width: 100%; height: 8px; background: #e2e8f0; border-radius: 4px; overflow: hidden; }
+  .bar-fill { height: 100%; background: #16a34a; width: 0%; transition: width 0.15s; }
+
+  .info-card h2 {
+    margin: 0 0 4px 0; color: var(--primary); font-size: 22px;
+    border-bottom: 2px solid #dcfce7; padding-bottom: 8px;
+  }
+  .ethnic-name {
+    font-style: italic; color: #b45309; font-weight: 600; margin-bottom: 12px; font-size: 15px;
+  }
+  .section-block {
+    background: #f0fdf4; border-left: 4px solid #16a34a;
+    padding: 10px 12px; border-radius: 6px; margin-bottom: 10px;
+  }
+  .section-block.folk {
+    background: #fffbeb; border-left-color: #d97706;
+  }
+  .section-block.warn {
+    background: #fef2f2; border-left-color: #dc2626;
+  }
+  .section-title {
+    font-weight: 700; font-size: 13px; text-transform: uppercase;
+    margin-bottom: 4px; color: #0f172a;
+  }
+  .section-content { font-size: 14.5px; line-height: 1.5; margin: 0; }
+  .voice-note { margin-top: 10px; font-size: 12px; color: #92400e; background: #fef3c7; padding: 6px 10px; border-radius: 8px; }
+  .btn-start:disabled { opacity: .6; cursor: wait; }
+  .status-pill {
+    display: inline-block; font-size: 12px; padding: 3px 10px;
+    border-radius: 12px; background: #e2e8f0; color: #475569; margin-bottom: 10px;
+  }
+  .status-pill.active { background: #dcfce7; color: #166534; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="badge">Khối 12 - Trường THCS và THPT Yên Minh</div>
+  <h1>ỐNG KÍNH AI NHẬN DIỆN DƯỢC LIỆU & TRI THỨC BẢN ĐỊA</h1>
+  <p>Dự án STEM: Công nghệ số & Bảo tồn tri thức bản địa vùng cao Yên Minh</p>
+</header>
+
+<div class="container">
+  <!-- CỘT TRÁI: CAMERA AI -->
+  <div class="card camera-box">
+    <div id="webcam-container">
+      <div class="placeholder-text">Nhấn <b>"Bật Ống Kính AI"</b> và đưa mẫu dược liệu vào vùng quét</div>
+    </div>
+
+    <div class="controls">
+      <button class="btn-start" id="btn-start" onclick="init()">📷 Bật Ống Kính AI</button>
+      <button class="btn-speak" onclick="speakCurrent()">🔊 Đọc thuyết minh</button>
+      <button class="btn-mute" id="btn-auto-voice" onclick="toggleAutoVoice()">Tự động đọc: BẬT</button>
+    </div>
+
+    <div class="prob-list" id="label-container"></div>
+    <div class="voice-note" id="voice-note" hidden>Thiết bị chưa có giọng đọc tiếng Việt. Hãy cài giọng "Vietnamese" trong cài đặt hệ thống hoặc dùng Chrome/Edge.</div>
+  </div>
+
+  <!-- CỘT PHẢI: HỒ SƠ DƯỢC LIỆU & TRI THỨC BẢN ĐỊA -->
+  <div class="card info-card">
+    <div class="status-pill" id="scan-status">Đang chờ mẫu vật...</div>
+    <h2 id="herb-name">Chưa nhận diện mẫu vật</h2>
+    <div class="ethnic-name" id="herb-ethnic">Đưa lá, quả hoặc vỏ cây thuốc vào trước camera để tra cứu</div>
+
+    <div class="section-block">
+      <div class="section-title">🧪 Thành phần hóa học & Dược tính</div>
+<p class="section-content" id="herb-chem">Hệ thống sẽ hiển thị hoạt chất chính và cơ chế tác dụng khoa học tại đây.</p>
+    </div>
+
+    <div class="section-block folk">
+      <div class="section-title">🌿 Bài thuốc & Tri thức bản địa Yên Minh</div>
+      <p class="section-content" id="herb-folk">Kinh nghiệm thu hái, sơ chế và sử dụng của đồng bào Mông, Dao, Tày tại Yên Minh.</p>
+    </div>
+
+    <div class="section-block warn">
+      <div class="section-title">⚠️ Lưu ý sử dụng an toàn</div>
+      <p class="section-content" id="herb-warn">Chỉ dùng ngoài da hoặc theo hướng dẫn của thầy thuốc có chuyên môn.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+  // =========================================================================
+  // BƯỚC 1: DÁN LINK MÔ HÌNH TEACHABLE MACHINE CỦA LỚP VÀO DÒNG DƯỚI ĐÂY
+  // (Ví dụ: "https://teachablemachine.withgoogle.com/models/AbCdEf123/")
+  // =========================================================================
+  const MODEL_URL = "https://teachablemachine.withgoogle.com/models/9vwzn3veb/";
+
+  // =========================================================================
+  // BƯỚC 2: KHAI BÁO CƠ SỞ DỮ LIỆU TRI THỨC BẢN ĐỊA
+  // Lưu ý: Tên khóa (ví dụ "Hoa_Hoi", "La_Sa") PHẢI TRÙNG KHỚP với tên Class
+  // mà nhóm CNTT đã đặt trên Teachable Machine!
+  // =========================================================================
+  const HERB_DATABASE = {
+    "Hoa_Hoi": {
+      name: "Hoa Hồi (Đại hồi)",
+      ethnic: "Tên bản địa: Pác các (Tày) • Thu hái mùa thu tại Yên Minh",
+      chem: "Chứa 85–90% trans-Anethole cùng các hợp chất terpenoid có tính kháng khuẩn, kháng nấm và kích thích tiêu hóa mạnh.",
+      folk: "Đồng bào vùng cao Yên Minh sao vàng hoa hồi ngâm rượu xoa bóp giảm đau nhức xương khớp khi trời trở lạnh, hoặc đun nước xông giải cảm.",
+      warn: "Không dùng tinh dầu hồi nguyên chất trực tiếp cho trẻ nhỏ dưới 2 tuổi và phụ nữ mang thai."
+    },
+    "Thao_Qua": {
+      name: "Quả Thảo Quả",
+      ethnic: "Tên bản địa: Mác hâu (Mông) • Đặc sản dưới tán rừng già",
+      chem: "Giàu tinh dầu 1,8-Cineole, alpha-Pinene và Geraniol giúp làm ấm tỳ vị, tiêu thực, kháng viêm đường hô hấp.",
+      folk: "Người Mông và Dao sấy khô thảo quả trên gác bếp, giã dập pha nước ấm uống trị đầy bụng do ăn đồ lạnh, hoặc làm gia vị khử mùi trong món thắng cố.",
+      warn: "Người có cơ địa nhiệt, hay khô miệng không nên dùng liều cao kéo dài."
+    },
+    "La_Sa": {
+      name: "Cây Sả Chanh",
+      ethnic: "Tên bản địa: Khinh chè (Tày) • Trồng phổ biến quanh nương",
+      chem: "Thành phần chính là Citral (70–80%) và Myrcene, có tác dụng sát khuẩn không khí, xua đuổi côn trùng và thư giãn thần kinh.",
+folk: "Kết hợp lá sả với lá bưởi, hương nhu đun nồi nước xông giải cảm phong hàn; bã sau chưng cất tinh dầu phơi khô làm túi thơm chống muỗi.",
+      warn: "Tinh dầu sả nguyên chất cần pha loãng với dầu nền trước khi thoa lên da."
+    },
+    "Ngai_Cuu": {
+      name: "Cây Ngải Cứu",
+      ethnic: "Tên bản địa: Nhả ngải (Tày) • Thu hái vào sáng sớm",
+      chem: "Chứa Cineole, Thujone, Flavonoid và Tanin giúp điều hòa tuần hoàn máu, giảm đau cơ và kháng viêm tự nhiên.",
+      folk: "Người dân bản địa giã nát ngải cứu tươi sao nóng với muối hạt để chườm lưng, chườm khớp gối khi đau mỏi do lao động nương rẫy.",
+      warn: "Không lạm dụng nước sắc ngải cứu đặc liên tục quá 2 tuần."
+    },
+    "Vo_Que": {
+      name: "Vỏ Quế Rừng",
+      ethnic: "Tên bản địa: Mạy quế • Dược liệu quý vùng núi đá",
+      chem: "Hàm lượng Cinnamaldehyde cao (65–75%) tạo mùi thơm ấm đặc trưng, hỗ trợ ổn định đường huyết và làm ấm cơ thể.",
+      folk: "Bóc vỏ vào mùa xuân – hạ, cạo sạch lớp vỏ thô bên ngoài rồi phơi râm. Dùng hãm trà gừng uống buổi sáng mùa đông để giữ ấm phổi.",
+      warn: "Tránh dùng cho người đang sốt cao hoặc bị xuất huyết."
+    },
+
+    // ======================================================================
+    // CÁC LOÀI BỔ SUNG - NHÓM CẦN: (1) đặt tên Class trên Teachable Machine
+    // TRÙNG với khóa bên dưới; (2) thay dòng "ethnic" và "folk" bằng thông tin
+    // nhóm tự phỏng vấn người dân/ông bà tại Yên Minh (đó mới là tri thức bản địa).
+    // ======================================================================
+    "Nghe_Tuoi": {
+      name: "Củ Nghệ vàng",
+      ethnic: "Tên bản địa: đang cập nhật cùng người dân địa phương • Thu hoạch củ vào mùa đông",
+      chem: "Chứa nhóm curcuminoid (chủ yếu Curcumin) tạo màu vàng đặc trưng, cùng tinh dầu turmerone; có tác dụng kháng viêm và chống oxy hóa.",
+      folk: "Theo kinh nghiệm dân gian, nghệ tươi giã nhuyễn trộn mật ong để uống hỗ trợ dạ dày, hoặc đắp ngoài da chỗ vết thương nhỏ, mau lành sẹo.",
+      warn: "Người bị sỏi mật, tắc mật, đang dùng thuốc chống đông máu hoặc sắp phẫu thuật cần hỏi ý kiến thầy thuốc trước khi dùng nhiều."
+    },
+    "Gung_Gio": {
+      name: "Gừng gió (Ngải mặt trời)",
+      ethnic: "Tên bản địa: đang cập nhật cùng người dân địa phương • Mọc hoang dưới tán rừng ẩm",
+      chem: "Thân rễ chứa tinh dầu giàu Zerumbone, có tác dụng kháng viêm, giảm đau và kháng khuẩn trong các nghiên cứu dược học.",
+      folk: "Theo kinh nghiệm dân gian vùng cao, thân rễ gừng gió giã nhỏ ngâm rượu để xoa bóp khi đau mỏi xương khớp, hoặc sắc nước uống khi đau bụng lạnh.",
+      warn: "Phụ nữ có thai không tự ý sử dụng. Thử một ít trên da trước khi xoa rượu ngâm."
+    },
+    "La_Trau": {
+      name: "Lá Trầu không",
+      ethnic: "Tên bản địa: đang cập nhật cùng người dân địa phương • Trồng leo quanh nhà, hàng rào",
+      chem: "Chứa Hydroxychavicol, Eugenol và Chavicol, các hợp chất phenol có tác dụng sát khuẩn, kháng nấm tại chỗ.",
+      folk: "Theo kinh nghiệm dân gian, đun nước lá trầu không để rửa vết loét, mẩn ngứa ngoài da hoặc súc miệng khi hôi miệng, viêm lợi nhẹ.",
+      warn: "Không nhai trầu thường xuyên lâu dài, vì làm tăng nguy cơ bệnh răng miệng. Không thay thế thuốc khi có nhiễm trùng nặng."
+    },
+    "La_Que": {
+      name: "Lá Quế",
+      ethnic: "Tên bản địa: đang cập nhật cùng người dân địa phương • Hái quanh năm từ cây quế",
+      chem: "Lá chứa tinh dầu Cinnamaldehyde cùng Eugenol, tạo mùi thơm ấm, có tính sát khuẩn nhẹ và kích thích tiêu hóa.",
+      folk: "Theo kinh nghiệm dân gian, lá quế dùng làm gia vị khử mùi trong món hầm, hoặc cho vào nồi nước xông, nước tắm để giữ ấm cơ thể khi trời rét.",
+      warn: "Không dùng tinh dầu nguyên chất trực tiếp lên da. Không dùng liều cao kéo dài vì chứa Coumarin ảnh hưởng gan."
+    },
+    "Tam_That": {
+      name: "Củ Tam thất",
+      ethnic: "Tên bản địa: đang cập nhật cùng người dân địa phương • Dược liệu quý vùng núi cao Hà Giang",
+      chem: "Chứa nhiều Saponin nhóm Ginsenoside và Notoginsenoside, cùng acid amin Dencichine có liên quan đến tác dụng cầm máu.",
+      folk: "Theo kinh nghiệm dân gian, củ sấy khô được tán bột hoặc thái lát hầm gà để bồi bổ sau khi ốm; bột tam thất cũng được rắc ngoài lên vết thương nhỏ.",
+      warn: "Phụ nữ có thai, người đang chảy máu hoặc dùng thuốc chống đông cần hỏi thầy thuốc. Không dùng quá liều."
+    },
+    "Day_Dau_Xuong": {
+      name: "Dây Đau xương",
+      ethnic: "Tên bản địa: đang cập nhật cùng người dân địa phương • Dây leo, thường dùng làm lá tắm, ngâm rượu",
+      chem: "Chứa các alkaloid như Berberine và Palmatine cùng Flavonoid, có tác dụng kháng viêm, giảm đau cơ xương khớp.",
+      folk: "Theo kinh nghiệm dân gian, thân dây thái lát phơi khô để sắc nước uống, ngâm rượu hoặc nấu nước tắm khi đau mỏi xương khớp.",
+      warn: "Phụ nữ có thai không dùng. Không dùng kéo dài khi chưa có chỉ dẫn của thầy thuốc."
+    },
+    "La_Cham": {
+      name: "Cây Chàm (Lá chàm)",
+      ethnic: "Tên bản địa: đang cập nhật cùng người dân địa phương • Lá dùng nhuộm vải chàm truyền thống",
+      chem: "Chứa các chất Indigo và Indirubin, là hoạt chất tạo màu chàm và được nghiên cứu về tác dụng kháng viêm.",
+      folk: "Ngoài dùng nhuộm vải thổ cẩm, theo kinh nghiệm dân gian lá chàm tươi giã đắp ngoài da chỗ sưng tấy, mụn nhọt, rôm sảy.",
+      warn: "Chỉ dùng ngoài da và thử trước trên vùng da nhỏ. Không tự uống khi chưa có hướng dẫn của thầy thuốc."
+    }
+  };
+
+  const CONF_THRESHOLD = 0.85;   // ngưỡng tin cậy
+  const HOLD_MS = 1500;          // giữ ổn định 1,5 giây mới hiển thị (đúng mô tả đề án)
+  const CLEAR_MS = 1200;         // bỏ mẫu ra ngoài 1,2 giây thì cho phép nhận diện/đọc lại
+  const BACKGROUND_CLASS = "Nen_Trong";
+
+  let model, webcam, maxPredictions, classLabels = [];
+  let candidate = "", candidateSince = 0;   // mẫu đang được theo dõi
+  let shownKey = "", lastSeenAt = 0;        // mẫu đã hiển thị trên thẻ thông tin
+  let autoVoice = true;
+  let starting = false;
+  let viVoice = null;
+
+  // ---- Giọng đọc tiếng Việt ----
+  function pickVoice() {
+    const voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+    viVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("vi")) || null;
+  }
+  if (window.speechSynthesis) {
+    pickVoice();
+    window.speechSynthesis.onvoiceschanged = pickVoice;
+  }
+
+  function friendlyName(cls) {
+    if (cls === BACKGROUND_CLASS) return "Nền trống";
+    return HERB_DATABASE[cls] ? HERB_DATABASE[cls].name : cls;
+  }
+
+  async function init() {
+    if (starting) return;
+    if (MODEL_URL.includes("YOUR_MODEL_ID")) {
+      alert("Nhóm CNTT nhớ thay đường link MODEL_URL của Teachable Machine vào trong file code nhé!");
+      return;
+    }
+    starting = true;
+    const btn = document.getElementById("btn-start");
+    const statusEl = document.getElementById("scan-status");
+    btn.disabled = true;
+
+    try {
+      statusEl.innerText = "Đang tải mô hình AI...";
+      model = await tmImage.load(MODEL_URL + "model.json", MODEL_URL + "metadata.json");
+      maxPredictions = model.getTotalClasses();
+      classLabels = model.getClassLabels();
+
+      // Cảnh báo sớm nếu tên Class trên Teachable Machine không khớp cơ sở dữ liệu
+      const missing = classLabels.filter(c => c !== BACKGROUND_CLASS && !HERB_DATABASE[c]);
+      if (missing.length) console.warn("Class chưa có trong HERB_DATABASE:", missing);
+
+      statusEl.innerText = "Đang mở camera...";
+      webcam = new tmImage.Webcam(320, 320, false);
+      await webcam.setup({ facingMode: "environment" });
+      await webcam.play();
+
+      const container = document.getElementById("webcam-container");
+      container.innerHTML = "";
+      container.appendChild(webcam.canvas);
+
+      const labelContainer = document.getElementById("label-container");
+      labelContainer.innerHTML = "";
+      for (let i = 0; i < maxPredictions; i++) {
+        const div = document.createElement("div");
+        div.className = "prob-item";
+        div.innerHTML = `
+          <div class="prob-header"><span class="cls-name"></span><span class="cls-val">0%</span></div>
+          <div class="bar-bg"><div class="bar-fill"></div></div>`;
+        div.querySelector(".cls-name").textContent = friendlyName(classLabels[i]);
+        labelContainer.appendChild(div);
+      }
+
+      statusEl.innerText = "Ống kính AI đã sẵn sàng!";
+      window.requestAnimationFrame(loop);
+    } catch (err) {
+      console.error(err);
+      starting = false;
+      btn.disabled = false;
+      let msg = "Không khởi động được. ";
+      if (err && err.name === "NotAllowedError") msg += "Hãy cho phép trình duyệt dùng camera.";
+      else if (err && err.name === "NotFoundError") msg += "Không tìm thấy camera.";
+      else if (!window.isSecureContext) msg += "Cần mở trang qua https:// hoặc localhost để dùng camera.";
+      else msg += "Kiểm tra link mô hình và kết nối mạng.";
+      statusEl.innerText = msg;
+    }
+  }
+
+  async function loop() {
+    webcam.update();
+    try { await predict(); } catch (e) { console.error(e); }
+    window.requestAnimationFrame(loop);
+  }
+
+  async function predict() {
+    const prediction = await model.predict(webcam.canvas);
+    const items = document.getElementById("label-container").childNodes;
+    let topClass = "", topProb = 0;
+
+    for (let i = 0; i < maxPredictions; i++) {
+      const prob = prediction[i].probability;
+      const pct = Math.round(prob * 100);
+      items[i].querySelector(".cls-val").textContent = pct + "%";
+      items[i].querySelector(".bar-fill").style.width = pct + "%";
+      if (prob > topProb) { topProb = prob; topClass = prediction[i].className; }
+    }
+
+    const now = performance.now();
+    const valid = topProb > CONF_THRESHOLD && topClass !== BACKGROUND_CLASS && HERB_DATABASE[topClass];
+
+    if (valid) {
+      lastSeenAt = now;
+      if (topClass !== candidate) {
+        candidate = topClass;
+        candidateSince = now;
+      } else if (topClass !== shownKey && now - candidateSince >= HOLD_MS) {
+        updateDisplay(topClass, Math.round(topProb * 100));
+      }
+    } else {
+      candidate = "";
+      // Mẫu đã được bỏ ra: cho phép nhận diện + đọc lại khi đưa vào lần sau
+      if (shownKey && now - lastSeenAt > CLEAR_MS) {
+        shownKey = "";
+        const statusEl = document.getElementById("scan-status");
+        statusEl.innerText = "Đang chờ mẫu vật...";
+        statusEl.className = "status-pill";
+      }
+    }
+  }
+
+  function updateDisplay(key, confidence) {
+    const data = HERB_DATABASE[key];
+    if (!data) return;
+    shownKey = key;
+
+    const statusEl = document.getElementById("scan-status");
+    statusEl.innerText = `✓ Đã nhận diện (${confidence}%)`;
+    statusEl.className = "status-pill active";
+
+    document.getElementById("herb-name").innerText = data.name;
+    document.getElementById("herb-ethnic").innerText = data.ethnic;
+    document.getElementById("herb-chem").innerText = data.chem;
+    document.getElementById("herb-folk").innerText = data.folk;
+    document.getElementById("herb-warn").innerText = data.warn;
+
+    if (autoVoice) speakCurrent();
+  }
+
+  function speakCurrent() {
+    if (!window.speechSynthesis || !shownKey || !HERB_DATABASE[shownKey]) return;
+    const data = HERB_DATABASE[shownKey];
+    window.speechSynthesis.cancel();
+
+    // Đọc cả lưu ý an toàn để thuyết minh đầy đủ
+    const text = `Đây là ${data.name}. ${data.ethnic}. Về bài thuốc bản địa: ${data.folk} Lưu ý: ${data.warn}`;
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "vi-VN";
+    if (viVoice) utterance.voice = viVoice;
+    utterance.rate = 0.95;
+    document.getElementById("voice-note").hidden = !!viVoice;
+    window.speechSynthesis.speak(utterance);
+  }
+
+  function toggleAutoVoice() {
+    autoVoice = !autoVoice;
+    document.getElementById("btn-auto-voice").innerText = autoVoice ? "Tự động đọc: BẬT" : "Tự động đọc: TẮT";
+    if (!autoVoice && window.speechSynthesis) window.speechSynthesis.cancel();
+  }
+</script>
+</body>
+</html>
